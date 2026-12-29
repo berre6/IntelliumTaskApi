@@ -1,5 +1,6 @@
 
 using IntelliumTaskApi.Data;
+using IntelliumTaskApi.Middleware;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -18,7 +19,7 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-// Veritabanını oluştur.
+// Veritabanını oluştur ve başlangıç kullanıcılarını ekle.
 using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider
@@ -29,7 +30,7 @@ using (var scope = app.Services.CreateScope())
     DbInitializer.Seed(dbContext);
 }
 
-// HTTP istek hattı.
+// Geliştirme ortamında API dokümantasyonunu aç.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -37,7 +38,11 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+// HTTP istek hattı.
 app.UseHttpsRedirection();
+
+// Her istekte kullanıcıyı kontrol et.
+app.UseMiddleware<CurrentUserMiddleware>();
 
 app.UseAuthorization();
 
