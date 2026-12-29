@@ -39,4 +39,12 @@ public class TaskItem
 
     // Görevin oluşturulma zamanı.
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // Bu göreve bağlı alt görevler.
+    public ICollection<Subtask> Subtasks { get; set; } = new List<Subtask>();
+
+    // Bu görevin durum değişikliği kayıtları.
+    public ICollection<TaskStatusHistory> StatusHistories { get; set; } = new List<TaskStatusHistory>();
 }
+
+
