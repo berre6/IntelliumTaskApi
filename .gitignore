@@ -1,0 +1,19 @@
+# .NET build çıktıları
+bin/
+obj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Test çıktıları
+TestResults/
+
+# Yerel veritabanı dosyaları
+*.db
+*.sqlite
+*.sqlite3
+
+# Gizli / yerel ayarlar
+appsettings.Local.json
