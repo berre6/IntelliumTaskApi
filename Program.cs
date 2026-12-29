@@ -1,6 +1,7 @@
 
 using IntelliumTaskApi.Data;
 using IntelliumTaskApi.Middleware;
+using IntelliumTaskApi.Services;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -12,7 +13,13 @@ var connectionString = builder.Configuration
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(connectionString));
 
-// Servisleri kaydet.
+// HTTP isteğine erişim servisini kaydet.
+builder.Services.AddHttpContextAccessor();
+
+// Mevcut kullanıcı servisini kaydet.
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+
+// Controller ve API dokümantasyon servislerini kaydet.
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen();
