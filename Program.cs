@@ -68,6 +68,8 @@ if (app.Environment.IsDevelopment())
 }
 
 // HTTP istek hattı.
+app.UseMiddleware<GlobalExceptionMiddleware>();
+
 app.UseHttpsRedirection();
 
 app.UseMiddleware<CurrentUserMiddleware>();

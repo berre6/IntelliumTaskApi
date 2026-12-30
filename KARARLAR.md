@@ -117,3 +117,25 @@ Performans testi için ayrı bir SQLite veritabanı ve veri üretici konsol proj
 
 Sonuçlar, kullanılan yerel SQLite test ortamında 10.000 görevli veri kümesi için rapor sorgusunun hızlı çalıştığını göstermektedir. Bu değerler belirli test ortamına aittir; farklı donanım ve eşzamanlı istek koşullarında değişebilir.
 
+## 7. Global hata yönetimi (isteğe bağlı iyileştirme)
+
+- **Tercih:** Beklenmeyen ve yakalanmamış hataları merkezi olarak ele almak için `GlobalExceptionMiddleware` eklenmiştir.
+- **Neden:** Hata yakalama kodunun her Controller veya servis metodunda tekrar edilmesini önlemek, beklenmeyen hataları tutarlı biçimde yönetmek ve istemciye sunucuya ait hassas hata detaylarının gönderilmesini engellemek.
+- **Çalışma şekli:**
+  1. Middleware, kendisinden sonra çalışan bileşenlerden gelen beklenmeyen istisnaları yakalar.
+  2. Hatanın ayrıntılarını sunucu tarafında `ILogger` aracılığıyla kaydeder.
+  3. İstemciye HTTP 500 durum koduyla standart bir JSON yanıtı döndürür.
+  4. Yanıta hata takibi için `traceId` ekler.
+- **Örnek yanıt:**
+
+```json
+{
+  "error": "An unexpected error occurred.",
+  "traceId": "..."
+}
+```
+
+- **Alternatif:** Her Controller metodunda ayrı `try-catch` blokları kullanmak.
+- **Takas:** Merkezi middleware hata yönetimini sadeleştirir ve tutarlı hale getirir. Ancak yalnızca beklenmeyen hataları ele alır; beklenen iş kurallarına ait 400, 401, 403 ve 404 gibi HTTP yanıtlarının yerine geçmez.
+- **Kapsam notu:** Global hata yönetimi, vaka çalışmasının zorunlu gereksinimleri arasında değildir. Projenin hata yönetimini ve bakım kolaylığını iyileştirmek amacıyla eklenmiş isteğe bağlı bir geliştirmedir.
+
