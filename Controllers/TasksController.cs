@@ -97,4 +97,34 @@ public class TasksController : ControllerBase
 
         return NoContent();
     }
+
+    [HttpPatch("{taskId:int}/status")]
+    public async Task<IActionResult> ChangeTaskStatus(
+        int taskId,
+        [FromBody] ChangeTaskStatusDto dto)
+    {
+        try
+        {
+            var isChanged = await _taskService.ChangeTaskStatusAsync(
+                taskId,
+                dto);
+
+            if (!isChanged)
+            {
+                return NotFound(new { error = "Task not found." });
+            }
+
+            return NoContent();
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new { error = exception.Message });
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new { error = exception.Message });
+        }
+    }
 }

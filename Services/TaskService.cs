@@ -158,6 +158,23 @@ public class TaskService : ITaskService
                 "The assigned user does not exist.");
         }
 
+        // Devam eden görev başka bir kullanıcıya aktarılıyorsa
+        // yeni kullanıcının aktif görev sayısını kontrol et.
+        if (task.Status == TaskStatus.InProgress &&
+            task.AssignedUserId != assignedUser.Id)
+        {
+            var inProgressTaskCount = await _dbContext.Tasks
+                .CountAsync(existingTask =>
+                    existingTask.AssignedUserId == assignedUser.Id &&
+                    existingTask.Status == TaskStatus.InProgress);
+
+            if (inProgressTaskCount >= 3)
+            {
+                throw new ArgumentException(
+                    "The assigned user already has 3 tasks in progress.");
+            }
+        }
+
         task.Title = dto.Title.Trim();
         task.AssignedUserId = assignedUser.Id;
         task.Priority = dto.Priority;
@@ -189,6 +206,90 @@ public class TaskService : ITaskService
         }
 
         _dbContext.Tasks.Remove(task);
+
+        await _dbContext.SaveChangesAsync();
+
+        return true;
+    }
+
+    public async Task<bool> ChangeTaskStatusAsync(
+        int taskId,
+        ChangeTaskStatusDto dto)
+    {
+        var task = await _dbContext.Tasks
+            .FirstOrDefaultAsync(task => task.Id == taskId);
+
+        if (task is null)
+        {
+            return false;
+        }
+
+        var currentUser = _currentUserService.User;
+
+        if (currentUser.Role != UserRole.Admin &&
+            task.AssignedUserId != currentUser.Id)
+        {
+            throw new UnauthorizedAccessException(
+                "Only the assigned user or an admin can change task status.");
+        }
+
+        if (!dto.NewStatus.HasValue ||
+            !Enum.IsDefined(typeof(TaskStatus), dto.NewStatus.Value))
+        {
+            throw new ArgumentException(
+                "The requested task status is invalid.");
+        }
+
+        var newStatus = dto.NewStatus.Value;
+
+        if ((int)newStatus != (int)task.Status + 1)
+        {
+            throw new ArgumentException(
+                "A task can only move one status step forward.");
+        }
+
+        if (newStatus == TaskStatus.Done)
+        {
+            var hasIncompleteSubtasks = await _dbContext.Subtasks
+                .AnyAsync(subtask =>
+                    subtask.TaskItemId == taskId &&
+                    !subtask.IsCompleted);
+
+            if (hasIncompleteSubtasks)
+            {
+                throw new ArgumentException(
+                    "A task cannot be completed while it has incomplete subtasks.");
+            }
+        }
+
+        if (newStatus == TaskStatus.InProgress)
+        {
+            var inProgressTaskCount = await _dbContext.Tasks
+                .CountAsync(existingTask =>
+                    existingTask.AssignedUserId == task.AssignedUserId &&
+                    existingTask.Status == TaskStatus.InProgress);
+
+            if (inProgressTaskCount >= 3)
+            {
+                throw new ArgumentException(
+                    "A user cannot have more than 3 tasks in progress.");
+            }
+        }
+
+        var previousStatus = task.Status;
+
+        task.Status = newStatus;
+
+        var history = new TaskStatusHistory
+        {
+            TaskItemId = task.Id,
+            ChangedByUserId = currentUser.Id,
+            FromStatus = previousStatus,
+            ToStatus = newStatus,
+            ChangedAt = DateTime.UtcNow
+        };
+
+        _dbContext.TaskStatusHistories.Add(history);
 
         await _dbContext.SaveChangesAsync();
 

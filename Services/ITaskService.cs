@@ -18,4 +18,8 @@ public interface ITaskService
         UpdateTaskDto dto);
 
     Task<bool> DeleteTaskAsync(int taskId);
+
+    Task<bool> ChangeTaskStatusAsync(
+        int taskId,
+        ChangeTaskStatusDto dto);
 }
