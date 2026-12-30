@@ -145,7 +145,7 @@ Otomatik testleri çalıştırmak için:
 dotnet test ./IntelliumTaskApi.Tests/IntelliumTaskApi.Tests.csproj
 ```
 
-Mevcut test paketi, görev iş kurallarını, iş yükü raporu hesaplamalarını ve durum geçmişi sorgulamasını kapsayan 11 test içerir.
+Mevcut test paketi toplam 25 test içerir. Görev iş kuralları, iş yükü raporu hesaplamaları, durum geçmişi sorgulaması, global hata yönetimi ve başlık doğrulaması test edilmektedir.
 
 ## Performans Testi
 

@@ -1,5 +1,5 @@
-
 using System.ComponentModel.DataAnnotations;
+using IntelliumTaskApi.DTOs.Validation;
 using IntelliumTaskApi.Models;
 
 namespace IntelliumTaskApi.DTOs.Tasks;
@@ -7,6 +7,7 @@ namespace IntelliumTaskApi.DTOs.Tasks;
 public class CreateTaskDto
 {
     [Required]
+    [NotWhitespace]
     [StringLength(200, MinimumLength = 1)]
     public string Title { get; set; } = string.Empty;
 
