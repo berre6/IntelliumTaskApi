@@ -88,6 +88,35 @@ public class TaskServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ChangeTaskStatusAsync_ShouldAllowAdminToChangeAnotherUsersTask()
+    {
+        var task = CreateTask(TaskStatus.ToDo);
+        _dbContext.Tasks.Add(task);
+        await _dbContext.SaveChangesAsync();
+
+        // Ayşe yönetici; görev Mehmet'e atanmış.
+        var service = CreateTaskService(1);
+
+        var dto = new ChangeTaskStatusDto
+        {
+            NewStatus = TaskStatus.InProgress
+        };
+
+        var result = await service.ChangeTaskStatusAsync(task.Id, dto);
+
+        var history = await _dbContext.TaskStatusHistories
+            .FirstOrDefaultAsync();
+
+        Assert.True(result);
+        Assert.Equal(TaskStatus.InProgress, task.Status);
+
+        Assert.NotNull(history);
+        Assert.Equal(1, history.ChangedByUserId);
+        Assert.Equal(TaskStatus.ToDo, history.FromStatus);
+        Assert.Equal(TaskStatus.InProgress, history.ToStatus);
+    }
+
+    [Fact]
     public async Task ChangeTaskStatusAsync_ShouldRejectCompletionWithIncompleteSubtasks()
     {
         var task = CreateTask(TaskStatus.InProgress);
@@ -142,6 +171,43 @@ public class TaskServiceTests : IDisposable
             () => service.ChangeTaskStatusAsync(newTask.Id, dto));
 
         Assert.Equal(TaskStatus.ToDo, newTask.Status);
+    }
+
+    [Fact]
+    public async Task UpdateTaskAsync_ShouldRejectAssignmentToUserWithThreeInProgressTasks()
+    {
+        var activeTasks = new[]
+        {
+            CreateTask(TaskStatus.InProgress),
+            CreateTask(TaskStatus.InProgress),
+            CreateTask(TaskStatus.InProgress)
+        };
+
+        // Zeynep'e atanmış ve zaten InProgress durumunda olan görev.
+        var taskToReassign = CreateTask(TaskStatus.InProgress);
+        taskToReassign.AssignedUserId = 3;
+
+        _dbContext.Tasks.AddRange(activeTasks);
+        _dbContext.Tasks.Add(taskToReassign);
+
+        await _dbContext.SaveChangesAsync();
+
+        // Can görev güncelleme isteğini gönderiyor.
+        var service = CreateTaskService(4);
+
+        var dto = new UpdateTaskDto
+        {
+            Title = "Yeniden atanmak istenen görev",
+            AssignedUserId = 2,
+            Priority = TaskPriority.Medium,
+            DueDate = DateTime.UtcNow.AddDays(5)
+        };
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => service.UpdateTaskAsync(taskToReassign.Id, dto));
+
+        // Atama işlemi başarısız olduğundan görev Zeynep'te kalmalı.
+        Assert.Equal(3, taskToReassign.AssignedUserId);
     }
 
     [Fact]
