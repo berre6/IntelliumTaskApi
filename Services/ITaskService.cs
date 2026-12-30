@@ -1,3 +1,4 @@
+
 using IntelliumTaskApi.DTOs.Common;
 using IntelliumTaskApi.DTOs.Tasks;
 
@@ -15,4 +16,6 @@ public interface ITaskService
     Task<TaskResponseDto?> UpdateTaskAsync(
         int taskId,
         UpdateTaskDto dto);
+
+    Task<bool> DeleteTaskAsync(int taskId);
 }

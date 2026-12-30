@@ -84,4 +84,17 @@ public class TasksController : ControllerBase
             return BadRequest(new { error = exception.Message });
         }
     }
+
+    [HttpDelete("{taskId:int}")]
+    public async Task<IActionResult> DeleteTask(int taskId)
+    {
+        var isDeleted = await _taskService.DeleteTaskAsync(taskId);
+
+        if (!isDeleted)
+        {
+            return NotFound(new { error = "Task not found." });
+        }
+
+        return NoContent();
+    }
 }

@@ -177,4 +177,21 @@ public class TaskService : ITaskService
             CreatedAt = task.CreatedAt
         };
     }
+
+    public async Task<bool> DeleteTaskAsync(int taskId)
+    {
+        var task = await _dbContext.Tasks
+            .FirstOrDefaultAsync(task => task.Id == taskId);
+
+        if (task is null)
+        {
+            return false;
+        }
+
+        _dbContext.Tasks.Remove(task);
+
+        await _dbContext.SaveChangesAsync();
+
+        return true;
+    }
 }
