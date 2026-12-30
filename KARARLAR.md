@@ -1,59 +1,48 @@
-
 # Teknik Kararlar ve Tasarım Notları
 
 > Bu belge, Intellium Team Tasks API vaka çalışmasının geliştirme sürecinde alınan teknik kararları, tasarım gerekçelerini ve performans değerlendirmesini açıklar.
 
 ## 1. Teknoloji ve mimari tercihi
 
-- **Tercih:** C# ve .NET 10 Web API, Controller tabanlı mimari.
+- **Karar:** C# ve .NET 10 Web API, Controller tabanlı mimari kullanılmıştır.
 - **Neden:** Vaka çalışmasının zorunlu teknoloji gereksinimini karşılar. Controller yapısı HTTP isteklerini ve yanıtlarını düzenli biçimde yönetmemizi sağlar.
 - **Alternatif:** Minimal API.
-- **Takas:** Controller mimarisi başlangıçta biraz daha fazla dosya ve yapı gerektirir; ancak endpoint sayısı ve iş kuralları arttıkça kodun düzenlenmesini kolaylaştırır.
+- **Bedeli:** Controller mimarisi başlangıçta biraz daha fazla dosya ve yapı gerektirir; ancak endpoint sayısı ve iş kuralları arttıkça kodun düzenlenmesini kolaylaştırır.
 
 ## 2. Veritabanı ve veri erişimi
 
-- **Tercih:** İlişkisel SQLite veritabanı ve Entity Framework Core.
+- **Karar:** İlişkisel SQLite veritabanı ve Entity Framework Core kullanılmıştır.
 - **Neden:** Kullanıcılar, görevler, alt görevler ve durum geçmişi arasında ilişkiler kurulmasını sağlar. SQLite yerel geliştirme ve kolay kurulum için uygundur.
 - **Alternatif:** SQL Server veya PostgreSQL.
-- **Takas:** SQLite hafif ve kurulumu kolaydır. Ancak eşzamanlı yazma işlemlerinde daha sınırlıdır; üretim ortamındaki yüksek eşzamanlılık ihtiyaçları için farklı bir veritabanı tercih edilebilir.
+- **Bedeli:** SQLite hafif ve kurulumu kolaydır. Ancak eşzamanlı yazma işlemlerinde daha sınırlıdır; üretim ortamındaki yüksek eşzamanlılık ihtiyaçları için farklı bir veritabanı tercih edilebilir.
 
-## 3. İş kurallarının konumu
+## 3. İş kurallarının konumu ve eşzamanlılık sınırı
 
-- **Tercih:** İş kuralları Controller sınıflarından ayrılarak servis katmanında uygulanmıştır.
-- **Neden:** Görev durumunun ilerletilmesi, aktif görev sınırı ve alt görev kontrolü gibi kuralların tek bir yerde yönetilmesini ve test edilmesini kolaylaştırır.
+- **Karar:** İş kuralları Controller sınıflarından ayrılarak servis katmanında uygulanmıştır. Görev durumunun ilerletilmesi, aktif görev sınırı, alt görev kontrolü ve durum değişikliği yetkisi servis katmanında yönetilir.
+- **Neden:** Kuralların tek bir yerde bulunmasını, tekrarların azaltılmasını ve servislerin otomatik testlerle doğrudan sınanmasını sağlar.
 - **Alternatif:** Kuralları doğrudan Controller metotlarında uygulamak.
-- **Takas:** Servis katmanı ek dosyalar ve başlangıçta biraz daha fazla yapı gerektirir; buna karşılık tekrarları azaltır ve bakım kolaylığı sağlar.
+- **Bedeli:** Servis katmanı ek dosyalar ve başlangıçta biraz daha fazla yapı gerektirir; buna karşılık bakım ve test kolaylığı sağlar.
+
+### Eşzamanlı görev başlatma düşünme sorusu
+
+**Mevcut kodda ne olur?**
+
+Mehmet'in iki adet `InProgress` görevi olduğunu varsayalım. Mehmet ve yönetici Ayşe aynı anda Mehmet için farklı görevleri başlatırsa, her iki istek de aktif görev sayısını kontrol edebilir. İstekler birbirlerinin değişikliğini henüz görmeden kontrolü tamamlayıp güncelleme yaparsa ikisi de başarılı olabilir ve Mehmet'in aktif görev sayısı dördü bulabilir.
+
+Uygulama, görev başlatılmadan önce ilgili kullanıcının `InProgress` görevlerini sayar ve sayı üç veya daha fazlaysa işlemi reddeder. Ancak bu kontrol ve görev güncellemesi arasında açık bir transaction veya eşzamanlılık kontrolü bulunmamaktadır. Bu nedenle mevcut uygulama normal isteklerde üç görev sınırını uygular; fakat eşzamanlı istekler altında bu sınırı kesin olarak garanti etmez.
+
+**Sınır nasıl korunabilir?**
+
+Kontrol ve güncelleme işlemi veritabanı seviyesinde uygun bir transaction ve eşzamanlılık stratejisiyle korunmalıdır. SQLite'ın yazma kilidi davranışı dikkate alınmalı; gerekirse işlemler uygun biçimde serileştirilmelidir. Daha yüksek eşzamanlılık gerektiren veritabanlarında uygun kilitleme veya atomik güncelleme stratejileri değerlendirilebilir.
 
 ## 4. İstek yapan kullanıcının belirlenmesi
 
-- **Tercih:** Her istekte `X-User-Id` HTTP başlığı kullanılmaktadır.
-- **Neden:** Vaka çalışmasında kimlik doğrulama sistemi zorunlu değildir. Bu yöntem, isteği yapan kullanıcının belirlenmesini basit ve test edilebilir biçimde sağlar.
+- **Karar:** Her istekte `X-User-Id` HTTP başlığı kullanılmaktadır. Middleware bu değeri doğrular, kullanıcının veritabanında bulunup bulunmadığını kontrol eder ve geçerli kullanıcıyı istek bağlamına ekler.
+- **Neden:** Vaka çalışmasında kayıt, giriş veya JWT tabanlı kimlik doğrulama zorunlu değildir. Bu yöntem, isteği yapan kullanıcının belirlenmesini basit ve test edilebilir biçimde sağlar.
 - **Alternatif:** JWT tabanlı kimlik doğrulama.
-- **Takas:** Header yöntemi gerçek bir kimlik doğrulama veya güvenlik mekanizması değildir. Bu nedenle yalnızca vaka çalışmasının kapsamına uygun bir kullanıcı belirleme yöntemidir.
+- **Bedeli:** Header yöntemi gerçek bir kimlik doğrulama veya güvenlik mekanizması değildir. Bu nedenle yalnızca vaka çalışmasının kapsamına uygun bir kullanıcı belirleme yöntemidir.
 
-## 5. Eşzamanlı görev başlatma problemi
-
-### Problem
-
-Mehmet'in iki adet `InProgress` görevi olduğunu varsayalım. Mehmet ve yönetici Ayşe aynı anda Mehmet için farklı görevleri başlatırsa, her iki istek de aktif görev sayısını kontrol edebilir.
-
-Eğer iki istek de diğerinin değişikliğini henüz görmeden işlem yaparsa, ikisi de başarılı olabilir ve Mehmet'in aktif görev sayısı dördü bulabilir.
-
-### Mevcut yaklaşım ve risk
-
-Uygulama, görev başlatılmadan önce ilgili kullanıcının `InProgress` görevlerini sayar ve sayı üç veya daha fazlaysa işlemi reddeder.
-
-Ancak bu kontrol ve görev güncellemesi arasında açık bir transaction veya eşzamanlılık kontrolü bulunmamaktadır. Dolayısıyla eşzamanlı iki istek aynı anda kontrol yaptığında ikisi de sınırın aşılmadığını görebilir.
-
-Bu nedenle mevcut uygulama normal isteklerde üç görev sınırını uygular; fakat eşzamanlı istekler altında bu sınırı kesin olarak garanti etmez.
-
-### Önleme yaklaşımı
-
-Kontrol ve güncelleme işlemi veritabanı seviyesinde uygun bir transaction ve eşzamanlılık stratejisiyle korunmalıdır.
-
-SQLite'ın yazma kilidi davranışı dikkate alınmalıdır. Daha yüksek eşzamanlılık gerektiren veritabanlarında uygun kilitleme veya serileştirme stratejileri değerlendirilebilir.
-
-## 6. İş yükü raporu sorgusu ve indeksler
+## 5. İş yükü raporu sorgusu, indeksler ve performans
 
 ### Raporun hesaplanması
 
@@ -117,11 +106,11 @@ Performans testi için ayrı bir SQLite veritabanı ve veri üretici konsol proj
 
 Sonuçlar, kullanılan yerel SQLite test ortamında 10.000 görevli veri kümesi için rapor sorgusunun hızlı çalıştığını göstermektedir. Bu değerler belirli test ortamına aittir; farklı donanım ve eşzamanlı istek koşullarında değişebilir.
 
-## 7. Global hata yönetimi (isteğe bağlı iyileştirme)
+## Ek özellik: Global hata yönetimi
 
-- **Tercih:** Beklenmeyen ve yakalanmamış hataları merkezi olarak ele almak için `GlobalExceptionMiddleware` eklenmiştir.
-- **Neden:** Hata yakalama kodunun her Controller veya servis metodunda tekrar edilmesini önlemek, beklenmeyen hataları tutarlı biçimde yönetmek ve istemciye sunucuya ait hassas hata detaylarının gönderilmesini engellemek.
-- **Çalışma şekli:**
+Global hata yönetimi, vaka çalışmasının zorunlu gereksinimleri arasında değildir. Hata yönetimini ve bakım kolaylığını iyileştirmek amacıyla `GlobalExceptionMiddleware` eklenmiştir.
+
+- **Ne yapar?**
   1. Middleware, kendisinden sonra çalışan bileşenlerden gelen beklenmeyen istisnaları yakalar.
   2. Hatanın ayrıntılarını sunucu tarafında `ILogger` aracılığıyla kaydeder.
   3. İstemciye HTTP 500 durum koduyla standart bir JSON yanıtı döndürür.
@@ -136,6 +125,5 @@ Sonuçlar, kullanılan yerel SQLite test ortamında 10.000 görevli veri kümesi
 ```
 
 - **Alternatif:** Her Controller metodunda ayrı `try-catch` blokları kullanmak.
-- **Takas:** Merkezi middleware hata yönetimini sadeleştirir ve tutarlı hale getirir. Ancak yalnızca beklenmeyen hataları ele alır; beklenen iş kurallarına ait 400, 401, 403 ve 404 gibi HTTP yanıtlarının yerine geçmez.
-- **Kapsam notu:** Global hata yönetimi, vaka çalışmasının zorunlu gereksinimleri arasında değildir. Projenin hata yönetimini ve bakım kolaylığını iyileştirmek amacıyla eklenmiş isteğe bağlı bir geliştirmedir.
-
+- **Bedeli:** Merkezi middleware hata yönetimini sadeleştirir ve tutarlı hale getirir. Ancak yalnızca beklenmeyen hataları ele alır; beklenen iş kurallarına ait 400, 401, 403 ve 404 gibi HTTP yanıtlarının yerine geçmez.
+- **Projeye katkısı:** Tekrarlanan hata yakalama kodunu azaltır ve istemciye sunucuya ait hassas hata detaylarının gönderilmesini engeller.
