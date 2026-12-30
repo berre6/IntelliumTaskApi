@@ -14,6 +14,7 @@ public interface ITaskService
     Task<TaskResponseDto?> UpdateTaskAsync(int taskId, UpdateTaskDto dto);
     Task<bool> DeleteTaskAsync(int taskId);
     Task<bool> ChangeTaskStatusAsync(int taskId, ChangeTaskStatusDto dto);
+    Task<List<TaskStatusHistoryResponseDto>?> GetTaskStatusHistoryAsync(int taskId);
     Task<SubtaskResponseDto?> CreateSubtaskAsync(int taskId, CreateSubtaskDto dto);
     Task<List<SubtaskResponseDto>?> GetSubtasksAsync(int taskId);
     Task<bool> CompleteSubtaskAsync(int taskId, int subtaskId);

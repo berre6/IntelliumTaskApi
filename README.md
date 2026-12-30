@@ -1,3 +1,4 @@
+
 # Intellium Team Tasks API
 
 Intellium Backend Geliştirici Stajı vaka çalışması kapsamında geliştirilen görev yönetimi REST API projesidir.
@@ -12,7 +13,7 @@ Proje; C#, ASP.NET Core Web API, Entity Framework Core ve SQLite kullanılarak g
 - Kontrollü görev durumu geçişleri: `ToDo` → `InProgress` → `Done`
 - Kullanıcı başına en fazla 3 eş zamanlı `InProgress` görevi
 - Alt görev oluşturma, listeleme ve tamamlama
-- Görev durum geçmişinin, işlemi yapan kullanıcı ve zaman bilgisiyle saklanması
+- Görev durum geçmişinin saklanması ve işlemi yapan kullanıcı, önceki/yeni durum ve zaman bilgisiyle görüntülenmesi
 - Görev durumu değiştirme işlemlerinde rol ve yetki kontrolü
 - Tüm kullanıcıları kapsayan iş yükü raporu
 - Otomatik iş kuralı ve raporlama testleri
@@ -96,8 +97,11 @@ Eksik, geçersiz veya veritabanında bulunmayan kullanıcı kimlikleri reddedili
 | PUT | `/api/tasks/{taskId}` | Görevi günceller |
 | DELETE | `/api/tasks/{taskId}` | Görevi siler |
 | PATCH | `/api/tasks/{taskId}/status` | Görev durumunu ilerletir |
+| GET | `/api/tasks/{taskId}/history` | Görevin durum değişiklik geçmişini getirir |
 
 Görev listesinde `status`, `assignedUserId`, `page` ve `pageSize` parametreleriyle filtreleme ve sayfalama yapılabilir.
+
+Durum geçmişi yanıtında değişikliği yapan kullanıcının ID ve kullanıcı adı, önceki durum, yeni durum ve değişiklik zamanı bulunur.
 
 ### Alt Görevler
 
@@ -141,7 +145,7 @@ Otomatik testleri çalıştırmak için:
 dotnet test ./IntelliumTaskApi.Tests/IntelliumTaskApi.Tests.csproj
 ```
 
-Mevcut test paketi, görev iş kurallarını ve iş yükü raporu hesaplamalarını kapsayan 8 test içerir.
+Mevcut test paketi, görev iş kurallarını, iş yükü raporu hesaplamalarını ve durum geçmişi sorgulamasını kapsayan 11 test içerir.
 
 ## Performans Testi
 

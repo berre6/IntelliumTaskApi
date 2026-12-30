@@ -44,6 +44,19 @@ public class TasksController : ControllerBase
         return Ok(task);
     }
 
+    [HttpGet("{taskId:int}/history")]
+    public async Task<IActionResult> GetTaskStatusHistory(int taskId)
+    {
+        var history = await _taskService.GetTaskStatusHistoryAsync(taskId);
+
+        if (history is null)
+        {
+            return NotFound(new { error = "Task not found." });
+        }
+
+        return Ok(history);
+    }
+
     [HttpPost]
     public async Task<IActionResult> CreateTask(
         [FromBody] CreateTaskDto dto)

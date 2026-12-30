@@ -276,6 +276,68 @@ public class TaskServiceTests : IDisposable
             5);
     }
 
+    [Fact]
+    public async Task GetTaskStatusHistoryAsync_ShouldReturnHistoryWithUsername()
+    {
+        var task = CreateTask(TaskStatus.InProgress);
+        _dbContext.Tasks.Add(task);
+        await _dbContext.SaveChangesAsync();
+
+        var changedAt = DateTime.UtcNow;
+
+        _dbContext.TaskStatusHistories.Add(
+            new TaskStatusHistory
+            {
+                TaskItemId = task.Id,
+                ChangedByUserId = 2,
+                FromStatus = TaskStatus.ToDo,
+                ToStatus = TaskStatus.InProgress,
+                ChangedAt = changedAt
+            });
+
+        await _dbContext.SaveChangesAsync();
+
+        var service = CreateTaskService(1);
+
+        var history = await service.GetTaskStatusHistoryAsync(task.Id);
+
+        Assert.NotNull(history);
+        Assert.Single(history);
+
+        var record = history[0];
+
+        Assert.Equal(2, record.ChangedByUserId);
+        Assert.Equal("Mehmet", record.ChangedByUsername);
+        Assert.Equal(TaskStatus.ToDo, record.FromStatus);
+        Assert.Equal(TaskStatus.InProgress, record.ToStatus);
+        Assert.Equal(changedAt, record.ChangedAt);
+    }
+
+    [Fact]
+    public async Task GetTaskStatusHistoryAsync_ShouldReturnEmptyListWhenHistoryDoesNotExist()
+    {
+        var task = CreateTask(TaskStatus.InProgress);
+        _dbContext.Tasks.Add(task);
+        await _dbContext.SaveChangesAsync();
+
+        var service = CreateTaskService(1);
+
+        var history = await service.GetTaskStatusHistoryAsync(task.Id);
+
+        Assert.NotNull(history);
+        Assert.Empty(history);
+    }
+
+    [Fact]
+    public async Task GetTaskStatusHistoryAsync_ShouldReturnNullWhenTaskDoesNotExist()
+    {
+        var service = CreateTaskService(1);
+
+        var history = await service.GetTaskStatusHistoryAsync(999);
+
+        Assert.Null(history);
+    }
+
     private TaskService CreateTaskService(int currentUserId)
     {
         var currentUser = _dbContext.Users

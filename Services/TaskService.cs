@@ -296,6 +296,33 @@ public class TaskService : ITaskService
         return true;
     }
 
+    public async Task<List<TaskStatusHistoryResponseDto>?> GetTaskStatusHistoryAsync(
+        int taskId)
+    {
+        var taskExists = await _dbContext.Tasks
+            .AnyAsync(task => task.Id == taskId);
+
+        if (!taskExists)
+        {
+            return null;
+        }
+
+        return await _dbContext.TaskStatusHistories
+            .Where(history => history.TaskItemId == taskId)
+            .OrderBy(history => history.ChangedAt)
+            .ThenBy(history => history.Id)
+            .Select(history => new TaskStatusHistoryResponseDto
+            {
+                Id = history.Id,
+                ChangedByUserId = history.ChangedByUserId,
+                ChangedByUsername = history.ChangedByUser.Username,
+                FromStatus = history.FromStatus,
+                ToStatus = history.ToStatus,
+                ChangedAt = history.ChangedAt
+            })
+            .ToListAsync();
+    }
+
     public async Task<SubtaskResponseDto?> CreateSubtaskAsync(
         int taskId,
         CreateSubtaskDto dto)
