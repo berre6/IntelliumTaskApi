@@ -3,6 +3,7 @@ using IntelliumTaskApi.Data;
 using IntelliumTaskApi.Middleware;
 using IntelliumTaskApi.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,7 +26,25 @@ builder.Services.AddScoped<ITaskService, TaskService>();
 // Controller ve API dokümantasyon servislerini kaydet.
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
-builder.Services.AddSwaggerGen();
+
+builder.Services.AddSwaggerGen(options =>
+{
+    // Swagger üzerinden X-User-Id header'ı gönderebilmek için tanımla.
+    options.AddSecurityDefinition("UserId", new OpenApiSecurityScheme
+    {
+        Name = "X-User-Id",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.ApiKey,
+        Description = "Enter a user ID: 1 (Admin), 2, 3 or 4 (Member)."
+    });
+
+    // Tanımlanan header'ı bütün endpoint'ler için kullan.
+    options.AddSecurityRequirement(document =>
+        new OpenApiSecurityRequirement
+        {
+            [new OpenApiSecuritySchemeReference("UserId", document)] = []
+        });
+});
 
 var app = builder.Build();
 
