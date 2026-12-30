@@ -1,8 +1,7 @@
 
-
 # Teknik Kararlar ve Tasarım Notları
 
-> Bu belge, Intellium Team Tasks API vaka çalışmasının geliştirme sürecinde alınan teknik kararları ve tasarım gerekçelerini açıklar. Uygulama ilerledikçe güncellenecektir.
+> Bu belge, Intellium Team Tasks API vaka çalışmasının geliştirme sürecinde alınan teknik kararları, tasarım gerekçelerini ve performans değerlendirmesini açıklar.
 
 ## 1. Teknoloji ve mimari tercihi
 
@@ -20,14 +19,14 @@
 
 ## 3. İş kurallarının konumu
 
-- **Tercih:** İş kuralları Controller sınıflarından ayrılarak servis katmanında uygulanacaktır.
+- **Tercih:** İş kuralları Controller sınıflarından ayrılarak servis katmanında uygulanmıştır.
 - **Neden:** Görev durumunun ilerletilmesi, aktif görev sınırı ve alt görev kontrolü gibi kuralların tek bir yerde yönetilmesini ve test edilmesini kolaylaştırır.
 - **Alternatif:** Kuralları doğrudan Controller metotlarında uygulamak.
 - **Takas:** Servis katmanı ek dosyalar ve başlangıçta biraz daha fazla yapı gerektirir; buna karşılık tekrarları azaltır ve bakım kolaylığı sağlar.
 
 ## 4. İstek yapan kullanıcının belirlenmesi
 
-- **Tercih:** Her istekte `X-User-Id` HTTP başlığı kullanılacaktır.
+- **Tercih:** Her istekte `X-User-Id` HTTP başlığı kullanılmaktadır.
 - **Neden:** Vaka çalışmasında kimlik doğrulama sistemi zorunlu değildir. Bu yöntem, isteği yapan kullanıcının belirlenmesini basit ve test edilebilir biçimde sağlar.
 - **Alternatif:** JWT tabanlı kimlik doğrulama.
 - **Takas:** Header yöntemi gerçek bir kimlik doğrulama veya güvenlik mekanizması değildir. Bu nedenle yalnızca vaka çalışmasının kapsamına uygun bir kullanıcı belirleme yöntemidir.
@@ -36,23 +35,85 @@
 
 ### Problem
 
-Mehmet'in iki adet `In Progress` görevi olduğunu varsayalım. Mehmet ve yönetici Ayşe aynı anda Mehmet için farklı görevleri başlatırsa, her iki istek de aktif görev sayısını kontrol edebilir.
+Mehmet'in iki adet `InProgress` görevi olduğunu varsayalım. Mehmet ve yönetici Ayşe aynı anda Mehmet için farklı görevleri başlatırsa, her iki istek de aktif görev sayısını kontrol edebilir.
 
 Eğer iki istek de diğerinin değişikliğini henüz görmeden işlem yaparsa, ikisi de başarılı olabilir ve Mehmet'in aktif görev sayısı dördü bulabilir.
 
 ### Mevcut yaklaşım ve risk
 
-Basit bir görev sayımı ve ardından güncelleme işlemi, eşzamanlı isteklerde bu problemi tek başına önleyemez. Her iki istek de sınırın aşılmadığını görerek devam edebilir.
+Uygulama, görev başlatılmadan önce ilgili kullanıcının `InProgress` görevlerini sayar ve sayı üç veya daha fazlaysa işlemi reddeder.
+
+Ancak bu kontrol ve görev güncellemesi arasında açık bir transaction veya eşzamanlılık kontrolü bulunmamaktadır. Dolayısıyla eşzamanlı iki istek aynı anda kontrol yaptığında ikisi de sınırın aşılmadığını görebilir.
+
+Bu nedenle mevcut uygulama normal isteklerde üç görev sınırını uygular; fakat eşzamanlı istekler altında bu sınırı kesin olarak garanti etmez.
 
 ### Önleme yaklaşımı
 
-İşlem sırasında aktif görev sayısının kontrolü ve görev durumunun güncellenmesi atomik bir işlem olarak ele alınmalıdır. Veritabanı işlemleri, uygun kilitleme veya eşzamanlılık kontrolü ile desteklenmelidir.
+Kontrol ve güncelleme işlemi veritabanı seviyesinde uygun bir transaction ve eşzamanlılık stratejisiyle korunmalıdır.
 
-SQLite gibi veritabanlarında yazma kilitlerinin davranışı dikkate alınmalıdır. Daha yüksek eşzamanlılık gerektiren ortamlarda veritabanına uygun satır kilitleme veya serileştirme stratejileri değerlendirilebilir.
+SQLite'ın yazma kilidi davranışı dikkate alınmalıdır. Daha yüksek eşzamanlılık gerektiren veritabanlarında uygun kilitleme veya serileştirme stratejileri değerlendirilebilir.
 
-**Not:** Nihai yaklaşım, uygulama ve testler tamamlandıktan sonra burada kullanılan gerçek yöntemle güncellenecektir.
+## 6. İş yükü raporu sorgusu ve indeksler
 
-## Performans ölçümü
+### Raporun hesaplanması
 
-İş yükü raporunun 10.000 görevle performansı test edilecek; kullanılan sorgu, indeksler ve ölçülen çalışma süresi uygulama tamamlandığında bu bölüme eklenecektir.
+`GET /api/reports/workload` endpoint'i her kullanıcı için şu bilgileri üretir:
+
+- Açık görev sayısı: `ToDo` ve `InProgress` görevlerin toplamı.
+- Gecikmiş görev sayısı: Son tarihi geçmiş ve `Done` olmayan görevler.
+- Ortalama tamamlanma süresi: Son 30 günde tamamlanan görevlerin `InProgress` durumuna geçişi ile `Done` durumuna geçişi arasındaki ortalama süre.
+
+Rapor sorgusunda:
+
+1. Kullanıcılar ayrı olarak alınır. Böylece hiç görevi olmayan kullanıcılar da raporda yer alır.
+2. Açık görevler kullanıcı bazında gruplanarak sayılır.
+3. Gecikmiş görevler kullanıcı bazında gruplanarak sayılır.
+4. Son 30 günde tamamlanan görevlerin durum geçmişleri görevlerle birleştirilir. Her görev için tamamlanma zamanından önceki en son `InProgress` kaydı bulunur.
+5. Tamamlanma sürelerinin ortalaması kullanıcı bazında hesaplanır.
+
+Görev sayımları ve durum geçmişi sorguları veritabanında gerçekleştirilir. Ortalama sürelerin son gruplandırma ve hesaplama işlemi uygulama tarafında yapılır.
+
+### Kullanılan indeksler
+
+`AppDbContext` içerisinde şu indeksler tanımlanmıştır:
+
+- `Tasks(AssignedUserId, Status)`: Kullanıcıya ve görev durumuna göre filtreleme ve gruplama işlemlerini destekler.
+- `Tasks(Status, DueDate)`: Durum ve son tarih üzerinden yapılan sorguları destekler.
+- `TaskStatusHistories(TaskItemId, ToStatus, ChangedAt)`: Göreve ait belirli durum geçmişlerini ve zaman sıralamasını bulmayı destekler.
+
+İndeksler sorgularda kullanılan filtreleme ve ilişkilendirme alanlarına göre seçilmiştir.
+
+### Performans testi
+
+Performans testi için ayrı bir SQLite veritabanı ve veri üretici konsol projesi kullanılmıştır. Böylece API'nin geliştirme veritabanı değiştirilmeden test yapılabilmiştir.
+
+Üretilen veri:
+
+- Kullanıcı sayısı: 4
+- Görev sayısı: 10.000
+  - 4.000 `ToDo`
+  - 3.000 `InProgress`
+  - 3.000 `Done`
+- Durum geçmişi sayısı: 9.000
+
+Ölçüm yöntemi:
+
+- İlk sorgu ısınma amacıyla çalıştırılmış ve ölçümlere dahil edilmemiştir.
+- Ardından aynı rapor sorgusu beş kez çalıştırılmıştır.
+- Süreler `Stopwatch` ile milisaniye cinsinden ölçülmüştür.
+- Ölçüm, yalnızca `GetWorkloadReportAsync()` metodunun çalışma süresini kapsar; veri üretimi ve uygulama başlangıcı dahil değildir.
+
+| Ölçüm | Süre |
+|---|---:|
+| 1 | 16,88 ms |
+| 2 | 16,58 ms |
+| 3 | 18,74 ms |
+| 4 | 16,30 ms |
+| 5 | 19,17 ms |
+| **Ortalama** | **17,53 ms** |
+| **Medyan** | **16,88 ms** |
+
+İlk ısınma öncesi ölçüm 113,46 ms olarak kaydedilmiştir; tekrarlı ölçümlerin ortalamasına dahil edilmemiştir.
+
+Sonuçlar, kullanılan yerel SQLite test ortamında 10.000 görevli veri kümesi için rapor sorgusunun hızlı çalıştığını göstermektedir. Bu değerler belirli test ortamına aittir; farklı donanım ve eşzamanlı istek koşullarında değişebilir.
 
