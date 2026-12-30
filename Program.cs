@@ -19,6 +19,9 @@ builder.Services.AddHttpContextAccessor();
 // Mevcut kullanıcı servisini kaydet.
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
+// Görev servisini kaydet.
+builder.Services.AddScoped<ITaskService, TaskService>();
+
 // Controller ve API dokümantasyon servislerini kaydet.
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
@@ -48,7 +51,6 @@ if (app.Environment.IsDevelopment())
 // HTTP istek hattı.
 app.UseHttpsRedirection();
 
-// Her istekte kullanıcıyı kontrol et.
 app.UseMiddleware<CurrentUserMiddleware>();
 
 app.UseAuthorization();
