@@ -2,6 +2,7 @@
 using IntelliumTaskApi.Data;
 using IntelliumTaskApi.DTOs.Common;
 using IntelliumTaskApi.DTOs.Tasks;
+using IntelliumTaskApi.DTOs.Subtasks;
 using IntelliumTaskApi.Models;
 using Microsoft.EntityFrameworkCore;
 using TaskStatus = IntelliumTaskApi.Models.TaskStatus;
@@ -158,8 +159,6 @@ public class TaskService : ITaskService
                 "The assigned user does not exist.");
         }
 
-        // Devam eden görev başka bir kullanıcıya aktarılıyorsa
-        // yeni kullanıcının aktif görev sayısını kontrol et.
         if (task.Status == TaskStatus.InProgress &&
             task.AssignedUserId != assignedUser.Id)
         {
@@ -290,6 +289,81 @@ public class TaskService : ITaskService
         };
 
         _dbContext.TaskStatusHistories.Add(history);
+
+        await _dbContext.SaveChangesAsync();
+
+        return true;
+    }
+
+    public async Task<SubtaskResponseDto?> CreateSubtaskAsync(
+        int taskId,
+        CreateSubtaskDto dto)
+    {
+        var taskExists = await _dbContext.Tasks
+            .AnyAsync(task => task.Id == taskId);
+
+        if (!taskExists)
+        {
+            return null;
+        }
+
+        var subtask = new Subtask
+        {
+            Title = dto.Title.Trim(),
+            TaskItemId = taskId,
+            IsCompleted = false
+        };
+
+        _dbContext.Subtasks.Add(subtask);
+
+        await _dbContext.SaveChangesAsync();
+
+        return new SubtaskResponseDto
+        {
+            Id = subtask.Id,
+            Title = subtask.Title,
+            IsCompleted = subtask.IsCompleted
+        };
+    }
+
+    public async Task<List<SubtaskResponseDto>?> GetSubtasksAsync(
+        int taskId)
+    {
+        var taskExists = await _dbContext.Tasks
+            .AnyAsync(task => task.Id == taskId);
+
+        if (!taskExists)
+        {
+            return null;
+        }
+
+        return await _dbContext.Subtasks
+            .Where(subtask => subtask.TaskItemId == taskId)
+            .OrderBy(subtask => subtask.Id)
+            .Select(subtask => new SubtaskResponseDto
+            {
+                Id = subtask.Id,
+                Title = subtask.Title,
+                IsCompleted = subtask.IsCompleted
+            })
+            .ToListAsync();
+    }
+
+    public async Task<bool> CompleteSubtaskAsync(
+        int taskId,
+        int subtaskId)
+    {
+        var subtask = await _dbContext.Subtasks
+            .FirstOrDefaultAsync(subtask =>
+                subtask.Id == subtaskId &&
+                subtask.TaskItemId == taskId);
+
+        if (subtask is null)
+        {
+            return false;
+        }
+
+        subtask.IsCompleted = true;
 
         await _dbContext.SaveChangesAsync();
 

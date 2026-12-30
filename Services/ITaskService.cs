@@ -1,6 +1,7 @@
 
 using IntelliumTaskApi.DTOs.Common;
 using IntelliumTaskApi.DTOs.Tasks;
+using IntelliumTaskApi.DTOs.Subtasks;
 
 namespace IntelliumTaskApi.Services;
 
@@ -22,4 +23,14 @@ public interface ITaskService
     Task<bool> ChangeTaskStatusAsync(
         int taskId,
         ChangeTaskStatusDto dto);
+
+    Task<SubtaskResponseDto?> CreateSubtaskAsync(
+        int taskId,
+        CreateSubtaskDto dto);
+
+    Task<List<SubtaskResponseDto>?> GetSubtasksAsync(int taskId);
+
+    Task<bool> CompleteSubtaskAsync(
+        int taskId,
+        int subtaskId);
 }
