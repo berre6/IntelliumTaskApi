@@ -30,6 +30,12 @@ public class TaskServiceTests : IDisposable
         _dbContext.Users.AddRange(
             new User
             {
+                Id = 1,
+                Username = "Ayşe",
+                Role = UserRole.Admin
+            },
+            new User
+            {
                 Id = 2,
                 Username = "Mehmet",
                 Role = UserRole.Member
@@ -39,6 +45,12 @@ public class TaskServiceTests : IDisposable
                 Id = 3,
                 Username = "Zeynep",
                 Role = UserRole.Member
+            },
+            new User
+            {
+                Id = 4,
+                Username = "Can",
+                Role = UserRole.Member
             });
 
         _dbContext.SaveChanges();
@@ -47,7 +59,6 @@ public class TaskServiceTests : IDisposable
     [Fact]
     public async Task ChangeTaskStatusAsync_ShouldUpdateStatusAndCreateHistory()
     {
-        // Arrange
         var task = CreateTask(TaskStatus.ToDo);
         _dbContext.Tasks.Add(task);
         await _dbContext.SaveChangesAsync();
@@ -59,10 +70,8 @@ public class TaskServiceTests : IDisposable
             NewStatus = TaskStatus.InProgress
         };
 
-        // Act
         var result = await service.ChangeTaskStatusAsync(task.Id, dto);
 
-        // Assert
         var updatedTask = await _dbContext.Tasks
             .FirstAsync(existingTask => existingTask.Id == task.Id);
 
@@ -81,7 +90,6 @@ public class TaskServiceTests : IDisposable
     [Fact]
     public async Task ChangeTaskStatusAsync_ShouldRejectCompletionWithIncompleteSubtasks()
     {
-        // Arrange
         var task = CreateTask(TaskStatus.InProgress);
 
         task.Subtasks.Add(new Subtask
@@ -100,7 +108,6 @@ public class TaskServiceTests : IDisposable
             NewStatus = TaskStatus.Done
         };
 
-        // Act & Assert
         await Assert.ThrowsAsync<ArgumentException>(
             () => service.ChangeTaskStatusAsync(task.Id, dto));
 
@@ -110,7 +117,6 @@ public class TaskServiceTests : IDisposable
     [Fact]
     public async Task ChangeTaskStatusAsync_ShouldRejectFourthInProgressTask()
     {
-        // Arrange
         var activeTasks = new[]
         {
             CreateTask(TaskStatus.InProgress),
@@ -132,7 +138,6 @@ public class TaskServiceTests : IDisposable
             NewStatus = TaskStatus.InProgress
         };
 
-        // Act & Assert
         await Assert.ThrowsAsync<ArgumentException>(
             () => service.ChangeTaskStatusAsync(newTask.Id, dto));
 
@@ -142,12 +147,10 @@ public class TaskServiceTests : IDisposable
     [Fact]
     public async Task ChangeTaskStatusAsync_ShouldRejectUnauthorizedUser()
     {
-        // Arrange
         var task = CreateTask(TaskStatus.ToDo);
         _dbContext.Tasks.Add(task);
         await _dbContext.SaveChangesAsync();
 
-        // Görev Mehmet'e ait, isteği Zeynep gönderiyor.
         var service = CreateTaskService(3);
 
         var dto = new ChangeTaskStatusDto
@@ -155,7 +158,6 @@ public class TaskServiceTests : IDisposable
             NewStatus = TaskStatus.InProgress
         };
 
-        // Act & Assert
         await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => service.ChangeTaskStatusAsync(task.Id, dto));
 
@@ -165,7 +167,6 @@ public class TaskServiceTests : IDisposable
     [Fact]
     public async Task ChangeTaskStatusAsync_ShouldRejectBackwardTransition()
     {
-        // Arrange
         var task = CreateTask(TaskStatus.InProgress);
         _dbContext.Tasks.Add(task);
         await _dbContext.SaveChangesAsync();
@@ -177,11 +178,102 @@ public class TaskServiceTests : IDisposable
             NewStatus = TaskStatus.ToDo
         };
 
-        // Act & Assert
         await Assert.ThrowsAsync<ArgumentException>(
             () => service.ChangeTaskStatusAsync(task.Id, dto));
 
         Assert.Equal(TaskStatus.InProgress, task.Status);
+    }
+
+    [Fact]
+    public async Task GetWorkloadReportAsync_ShouldIncludeUsersWithoutTasks()
+    {
+        var service = CreateTaskService(1);
+
+        var report = await service.GetWorkloadReportAsync();
+
+        Assert.Equal(4, report.Count);
+
+        var userWithoutTasks = report
+            .Single(item => item.UserId == 4);
+
+        Assert.Equal("Can", userWithoutTasks.Username);
+        Assert.Equal(0, userWithoutTasks.OpenTasks);
+        Assert.Equal(0, userWithoutTasks.OverdueTasks);
+        Assert.Null(userWithoutTasks.AverageCompletionTimeHours);
+    }
+
+    [Fact]
+    public async Task GetWorkloadReportAsync_ShouldCalculateOpenAndOverdueTasks()
+    {
+        var todoTask = CreateTask(TaskStatus.ToDo);
+
+        var inProgressTask = CreateTask(TaskStatus.InProgress);
+        inProgressTask.DueDate = DateTime.UtcNow.AddDays(-1);
+
+        var doneTask = CreateTask(TaskStatus.Done);
+        doneTask.DueDate = DateTime.UtcNow.AddDays(-2);
+
+        _dbContext.Tasks.AddRange(
+            todoTask,
+            inProgressTask,
+            doneTask);
+
+        await _dbContext.SaveChangesAsync();
+
+        var service = CreateTaskService(1);
+
+        var report = await service.GetWorkloadReportAsync();
+
+        var userReport = report
+            .Single(item => item.UserId == 2);
+
+        Assert.Equal(2, userReport.OpenTasks);
+        Assert.Equal(1, userReport.OverdueTasks);
+    }
+
+    [Fact]
+    public async Task GetWorkloadReportAsync_ShouldCalculateAverageCompletionTime()
+    {
+        var startedAt = DateTime.UtcNow.AddDays(-2);
+        var completedAt = startedAt.AddHours(24);
+
+        var task = CreateTask(TaskStatus.Done);
+        _dbContext.Tasks.Add(task);
+
+        await _dbContext.SaveChangesAsync();
+
+        _dbContext.TaskStatusHistories.AddRange(
+            new TaskStatusHistory
+            {
+                TaskItemId = task.Id,
+                ChangedByUserId = 2,
+                FromStatus = TaskStatus.ToDo,
+                ToStatus = TaskStatus.InProgress,
+                ChangedAt = startedAt
+            },
+            new TaskStatusHistory
+            {
+                TaskItemId = task.Id,
+                ChangedByUserId = 2,
+                FromStatus = TaskStatus.InProgress,
+                ToStatus = TaskStatus.Done,
+                ChangedAt = completedAt
+            });
+
+        await _dbContext.SaveChangesAsync();
+
+        var service = CreateTaskService(1);
+
+        var report = await service.GetWorkloadReportAsync();
+
+        var userReport = report
+            .Single(item => item.UserId == 2);
+
+        Assert.NotNull(userReport.AverageCompletionTimeHours);
+        Assert.Equal(
+            24d,
+            userReport.AverageCompletionTimeHours.Value,
+            5);
     }
 
     private TaskService CreateTaskService(int currentUserId)

@@ -3,6 +3,7 @@ using IntelliumTaskApi.Data;
 using IntelliumTaskApi.DTOs.Common;
 using IntelliumTaskApi.DTOs.Tasks;
 using IntelliumTaskApi.DTOs.Subtasks;
+using IntelliumTaskApi.DTOs.Reports;
 using IntelliumTaskApi.Models;
 using Microsoft.EntityFrameworkCore;
 using TaskStatus = IntelliumTaskApi.Models.TaskStatus;
@@ -368,5 +369,101 @@ public class TaskService : ITaskService
         await _dbContext.SaveChangesAsync();
 
         return true;
+    }
+
+    public async Task<List<WorkloadReportDto>> GetWorkloadReportAsync()
+    {
+        var now = DateTime.UtcNow;
+        var thirtyDaysAgo = now.AddDays(-30);
+
+        // Tüm kullanıcıları alıyoruz.
+        // Böylece hiç görevi olmayan kullanıcılar da rapora girer.
+        var users = await _dbContext.Users
+            .OrderBy(user => user.Id)
+            .Select(user => new
+            {
+                user.Id,
+                user.Username
+            })
+            .ToListAsync();
+
+        // Kullanıcıların açık görev sayılarını hesaplıyoruz.
+        var openTaskCounts = await _dbContext.Tasks
+            .Where(task =>
+                task.Status == TaskStatus.ToDo ||
+                task.Status == TaskStatus.InProgress)
+            .GroupBy(task => task.AssignedUserId)
+            .Select(group => new
+            {
+                UserId = group.Key,
+                Count = group.Count()
+            })
+            .ToDictionaryAsync(
+                item => item.UserId,
+                item => item.Count);
+
+        // Son tarihi geçmiş ve Done olmayan görevleri sayıyoruz.
+        var overdueTaskCounts = await _dbContext.Tasks
+            .Where(task =>
+                task.DueDate < now &&
+                task.Status != TaskStatus.Done)
+            .GroupBy(task => task.AssignedUserId)
+            .Select(group => new
+            {
+                UserId = group.Key,
+                Count = group.Count()
+            })
+            .ToDictionaryAsync(
+                item => item.UserId,
+                item => item.Count);
+
+        // Son 30 günde Done durumuna geçmiş görevleri buluyoruz.
+        // Her görev için önceki InProgress zamanını geçmiş kayıtlardan alıyoruz.
+        var completedTasks = await (
+            from doneHistory in _dbContext.TaskStatusHistories
+            join task in _dbContext.Tasks
+                on doneHistory.TaskItemId equals task.Id
+            where doneHistory.ToStatus == TaskStatus.Done &&
+                  doneHistory.ChangedAt >= thirtyDaysAgo
+            let startedAt = _dbContext.TaskStatusHistories
+                .Where(startHistory =>
+                    startHistory.TaskItemId == doneHistory.TaskItemId &&
+                    startHistory.ToStatus == TaskStatus.InProgress &&
+                    startHistory.ChangedAt <= doneHistory.ChangedAt)
+                .Select(startHistory =>
+                    (DateTime?)startHistory.ChangedAt)
+                .Max()
+            where startedAt.HasValue
+            select new
+            {
+                task.AssignedUserId,
+                StartedAt = startedAt.Value,
+                CompletedAt = doneHistory.ChangedAt
+            })
+            .ToListAsync();
+
+        // Süreleri uygulama tarafında saat cinsinden hesaplıyoruz.
+        var averageCompletionTimes = completedTasks
+            .GroupBy(task => task.AssignedUserId)
+            .ToDictionary(
+                group => group.Key,
+                group => (double?)group.Average(task =>
+                    (task.CompletedAt - task.StartedAt).TotalHours));
+
+        // Kullanıcı listesini temel aldığımız için sıfır görevli
+        // kullanıcıların rapor kayıtları da oluşturulur.
+        var report = users
+            .Select(user => new WorkloadReportDto
+            {
+                UserId = user.Id,
+                Username = user.Username,
+                OpenTasks = openTaskCounts.GetValueOrDefault(user.Id),
+                OverdueTasks = overdueTaskCounts.GetValueOrDefault(user.Id),
+                AverageCompletionTimeHours =
+                    averageCompletionTimes.GetValueOrDefault(user.Id)
+            })
+            .ToList();
+
+        return report;
     }
 }
